@@ -1,0 +1,159 @@
+name: Release
+
+# Runs only for version tags pushed to this repository. Forks cannot trigger it
+# and never see the signing secrets. See docs/release.md for the setup.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  ANDROID_PLATFORM: "platforms;android-37.2"
+  ANDROID_BUILD_TOOLS: "build-tools;37.0.0"
+  BUILD_TOOLS_VERSION: "37.0.0"
+
+jobs:
+  release:
+    name: Signed release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write      # create the GitHub release
+      id-token: write      # sign the build provenance
+      attestations: write  # store the build provenance
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check tag and derive version
+        id: version
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if [[ ! "$tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Tag '$tag' is not vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]}
+          if (( 10#$minor > 999 || 10#$patch > 999 || 10#$major > 2000 )); then
+            echo "::error::Version part out of range for versionCode."
+            exit 1
+          fi
+          code=$(( 10#$major * 1000000 + 10#$minor * 1000 + 10#$patch ))
+          echo "name=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the tag is on main
+        run: |
+          git fetch --no-tags --depth=200 origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::Release tags must point to a commit on main."
+            exit 1
+          fi
+
+      - name: Check signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.EXO_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.EXO_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EXO_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.EXO_RELEASE_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Signing secret for $name is not configured in the 'release' environment."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (validates the wrapper, no cache for releases)
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+          validate-wrappers: true
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" > /dev/null
+
+      - name: Write keystore to a private temp file
+        env:
+          KEYSTORE_BASE64: ${{ secrets.EXO_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+
+      # No configuration cache: its entry would hold the signing passwords on disk.
+      - name: Lint, unit tests, signed release build
+        env:
+          EXO_SIGNING_STORE_FILE: ${{ runner.temp }}/release.jks
+          EXO_SIGNING_STORE_PASSWORD: ${{ secrets.EXO_RELEASE_STORE_PASSWORD }}
+          EXO_SIGNING_KEY_ALIAS: ${{ secrets.EXO_RELEASE_KEY_ALIAS }}
+          EXO_SIGNING_KEY_PASSWORD: ${{ secrets.EXO_RELEASE_KEY_PASSWORD }}
+        run: >-
+          ./gradlew --no-configuration-cache
+          -Pexo.versionName=${{ steps.version.outputs.name }}
+          -Pexo.versionCode=${{ steps.version.outputs.code }}
+          lintRelease testReleaseUnitTest assembleRelease
+
+      - name: Remove keystore
+        if: ${{ always() }}
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Verify signature and collect files
+        id: files
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          apk="app/build/outputs/apk/release/app-release.apk"
+          if [[ ! -f "$apk" ]]; then
+            echo "::error::Signed APK missing. Check the signing secrets."
+            exit 1
+          fi
+          mkdir -p dist
+          out="dist/exocortex-$VERSION.apk"
+          cp "$apk" "$out"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --print-certs "$out" \
+            | grep -E 'Signer.*certificate (DN|SHA-256 digest):' > dist/signing-certificate.txt
+          (cd dist && sha256sum "exocortex-$VERSION.apk" > SHA256SUMS)
+          cat dist/signing-certificate.txt dist/SHA256SUMS
+          echo "apk=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.files.outputs.apk }}
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Commit: $GITHUB_SHA"
+            echo
+            echo '```'
+            cat dist/signing-certificate.txt
+            cat dist/SHA256SUMS
+            echo '```'
+            echo
+            echo "Install and upgrade notes: docs/release.md"
+          } > dist/notes.md
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file dist/notes.md \
+            dist/exocortex-*.apk dist/SHA256SUMS dist/signing-certificate.txt

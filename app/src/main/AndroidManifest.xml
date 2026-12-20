@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Spike #1: no permissions. No internet, no microphone, no overlay, no accessibility. -->
 
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -52,10 +54,13 @@
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
-        <!-- Stub. Android requires a recognitionService for a valid VoiceInteractionService. -->
+        <!-- Stub. Android requires a recognitionService for a valid VoiceInteractionService.
+             Exported without permission like every RecognitionService. It only returns
+             ERROR_CLIENT. Revisit before it does real speech recognition. -->
         <service
             android:name=".assist.ExoRecognitionService"
-            android:exported="true">
+            android:exported="true"
+            tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="android.speech.RecognitionService" />
                 <category android:name="android.intent.category.DEFAULT" />
