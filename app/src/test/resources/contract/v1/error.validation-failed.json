@@ -1,0 +1,13 @@
+{
+  "code": "validation_failed",
+  "message": "Request validation failed",
+  "correlationId": "corr_fixture_0001",
+  "details": [
+    {
+      "path": [
+        "content"
+      ],
+      "message": "A message needs text or at least one attachment"
+    }
+  ]
+}

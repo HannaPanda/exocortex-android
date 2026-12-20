@@ -1,0 +1,26 @@
+{
+  "conversation": {
+    "id": "cnv_fixture_0001",
+    "workspaceId": "ws_fixture_0001",
+    "createdById": "usr_fixture_0001",
+    "title": null,
+    "documentId": null,
+    "documentTitle": null,
+    "preview": "",
+    "pageContextEnabled": false,
+    "modelSlug": null,
+    "reasoningLevel": "low",
+    "visionCompanionSlug": null,
+    "estimatedTokens": 0,
+    "contextTokens": 0,
+    "contextTokensMeasured": false,
+    "contextWindowTokens": null,
+    "contextUsagePercent": null,
+    "compactRequestedAt": null,
+    "compactionError": null,
+    "messageCount": 0,
+    "lastMessageAt": "2026-12-20T10:00:00.000Z",
+    "createdAt": "2026-12-20T10:00:00.000Z",
+    "archivedAt": null
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "code": "ai_conversation_locked",
+  "message": "A run is already active in this conversation",
+  "correlationId": "corr_fixture_0001"
+}

@@ -1,0 +1,16 @@
+# Proposed in backend issue #435. Not implemented yet. Shape follows the
+# existing ai.run.* event payloads. id is the progress sequence for Last-Event-ID.
+event: ai.run.phase
+data: {"runId":"run_fixture_0001","phase":"generating"}
+
+id: 1
+event: ai.run.progress
+data: {"runId":"run_fixture_0001","status":"running","delta":"Heute stehen ","sequence":1}
+
+id: 2
+event: ai.run.progress
+data: {"runId":"run_fixture_0001","status":"running","delta":"zwei Termine an: 10 Uhr Standup, 15 Uhr Zahnarzt.","sequence":2}
+
+event: ai.run.completed
+data: {"runId":"run_fixture_0001","status":"completed","text":"Heute stehen zwei Termine an: 10 Uhr Standup, 15 Uhr Zahnarzt.","usage":null}
+
