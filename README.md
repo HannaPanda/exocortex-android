@@ -30,6 +30,39 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The debug app has the ID `io.github.hannapanda.exocortex.debug` and installs next to a release build.
 
+## Connect to your server
+
+The app needs an eXocortex deployment with app sign-in (backend issue #434).
+
+1. Open the app. Enter the address of your server, for example `exocortex.example.org`. The app accepts HTTPS only.
+2. Tap **Im Browser anmelden**. The sign-in page of your server opens in the browser.
+3. Sign in there and confirm the app. The browser returns to the app.
+4. Tap **Verbindung prüfen**. The app lists your workspaces.
+5. Optional: send a test question. The answer comes from your server's assistant.
+
+Each sign-in appears in the web app under Settings, Connections, "Angemeldete Apps". Sign the phone out there, or with **Abmelden** in the app.
+
+Security:
+
+- The app stores tokens encrypted with a key in Android Keystore. The key works only while the phone is unlocked.
+- Backup and device transfer exclude all app data.
+- The app logs no tokens and no conversation content.
+- Release builds trust only system certificate authorities. Debug builds also trust user-installed CAs, for tests against a local server.
+
+API details: [docs/api-contract.md](docs/api-contract.md).
+
+## Code layout
+
+| Package | Content |
+| --- | --- |
+| `net` | HTTP client, server address check, error model |
+| `auth` | PKCE, sign-in, token storage, refresh |
+| `api` | REST endpoints and models |
+| `ui` | Screens and view models |
+| `assist` | Assistant role, voice interaction session (spike #1) |
+
+Unit tests run against a mock server with the contract fixtures in `app/src/test/resources/contract/v1/`.
+
 ## Use as assistant
 
 1. Open Settings, Apps, Default apps, Digital assistant app.

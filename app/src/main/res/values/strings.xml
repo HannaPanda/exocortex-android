@@ -1,4 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">eXocortex</string>
+
+    <!-- Connection screen -->
+    <string name="server_label">Server-Adresse</string>
+    <string name="server_placeholder">exocortex.example.org</string>
+    <string name="sign_in">Im Browser anmelden</string>
+    <string name="sign_in_hint">Du meldest dich auf der Seite deines Servers an. Die App sieht dein Passwort nie.</string>
+    <string name="signing_in">Anmeldung wird abgeschlossen …</string>
+    <string name="signed_in_at">Angemeldet bei %1$s</string>
+    <string name="check_connection">Verbindung prüfen</string>
+    <string name="sign_out">Abmelden</string>
+    <string name="workspaces_title">Arbeitsbereiche</string>
+    <string name="workspaces_empty">Kein Arbeitsbereich gefunden.</string>
+    <string name="question_label">Testfrage an den Assistenten</string>
+    <string name="question_send">Senden</string>
+    <string name="answer_waiting">Der Assistent antwortet …</string>
+    <string name="answer_command">Der Server hat die Eingabe als Befehl ausgeführt.</string>
+    <string name="answer_stopped">Die Antwort wurde abgebrochen.</string>
+    <string name="answer_timeout">Nach 5 Minuten kam keine fertige Antwort. Die Antwort steht später im Chat der Web-App.</string>
+    <string name="locked">Das Gerät ist gesperrt. Entsperre es, damit die App deine Anmeldung lesen kann.</string>
+    <string name="open_spike">Assistenten-Diagnose (Spike #1)</string>
+
+    <!-- Failures -->
+    <string name="error_correlation">Fehlerkennung: %1$s</string>
+    <string name="error_server_empty">Gib die Adresse deines eXocortex-Servers ein.</string>
+    <string name="error_server_not_https">Die App verbindet sich nur über HTTPS.</string>
+    <string name="error_server_malformed">Das ist keine gültige Server-Adresse.</string>
+    <string name="error_server_user_info">Die Adresse darf keinen Benutzernamen und kein Passwort enthalten.</string>
+    <string name="error_unknown_host">Der Server wurde nicht gefunden. Prüfe die Adresse und die Internetverbindung.</string>
+    <string name="error_timeout">Der Server antwortet nicht. Versuche es später noch einmal.</string>
+    <string name="error_network">Keine Verbindung zum Server. Prüfe die Internetverbindung.</string>
+    <string name="error_tls">Die sichere Verbindung ist fehlgeschlagen. Das Zertifikat des Servers ist ungültig oder nicht vertrauenswürdig.</string>
+    <string name="error_unexpected">Der Server antwortet nicht wie ein eXocortex-Server. Prüfe die Adresse.</string>
+    <string name="error_too_large">Die Antwort des Servers ist zu groß.</string>
+    <string name="error_session_expired">Deine Anmeldung ist abgelaufen. Melde dich neu an.</string>
+    <string name="error_session_revoked">Dieses Gerät wurde abgemeldet. Melde dich neu an.</string>
+    <string name="error_session_unreadable">Die gespeicherte Anmeldung ist nicht mehr lesbar. Melde dich neu an.</string>
+    <string name="error_locked">Das Gerät ist gesperrt. Entsperre es und versuche es noch einmal.</string>
+    <string name="error_oauth">Der Server hat die Anmeldung abgelehnt. Melde dich neu an.</string>
+    <string name="error_denied">Du hast die Anmeldung im Browser abgebrochen.</string>
+    <string name="error_sign_in_stale">Die Anmeldung hat zu lange gedauert oder gehört nicht zu dieser App. Starte sie neu.</string>
+    <string name="error_no_browser">Kein Browser gefunden. Installiere einen Browser, um dich anzumelden.</string>
+    <string name="error_forbidden">Das darf die App nicht.</string>
+    <string name="error_user_disabled">Dein Konto ist abgeschaltet.</string>
+    <string name="error_not_found">Das Gesuchte gibt es auf dem Server nicht mehr.</string>
+    <string name="error_conversation_busy">Der Chat beantwortet gerade eine andere Nachricht. Warte, bis sie fertig ist.</string>
+    <string name="error_rate_limited">Zu viele Anfragen. Warte kurz und versuche es noch einmal.</string>
+    <string name="error_assistant_unavailable">Der Assistent ist gerade nicht erreichbar. Versuche es später noch einmal.</string>
+    <string name="error_run_failed">Der Assistent konnte nicht antworten.</string>
+    <string name="error_generic">Etwas ist schiefgegangen.</string>
 </resources>
