@@ -1,14 +1,14 @@
 # API contract: Android client and eXocortex backend
 
-Contract version: **1 (draft)**. Issue: #8.
+Contract version: **1**. Issue: #8. Backend reference: `docs/app-sign-in.md` in the eXocortex repository.
 
 This document says which backend API the Android app uses, which data it expects, and which security rules apply. It contains no server address, no account and no user data. Example data lives in [mock fixtures](#mock-fixtures).
 
 Summary:
 
 - The app uses the existing REST API for conversations, messages, runs, attachments and cancellation. Nothing new is needed there.
-- Two backend gaps block a real connection: login for a native app ([exocortex#434](https://github.com/HannaPanda/exocortex/issues/434)) and run streaming for token clients ([exocortex#435](https://github.com/HannaPanda/exocortex/issues/435)).
-- Until #435 exists, the app polls the run. This works today, because the run carries the answer text so far.
+- Sign-in for the native app is live: OAuth with PKCE ([exocortex#434](https://github.com/HannaPanda/exocortex/issues/434)).
+- Run streaming for token clients is live: one SSE stream per run ([exocortex#435](https://github.com/HannaPanda/exocortex/issues/435)). Polling stays as the fallback.
 
 ## 1. Scope
 
@@ -45,32 +45,28 @@ Out of scope for version 1: page editing, search, voice transcription, push noti
 
 ## 3. Authentication
 
-### Target: OAuth 2.1 with PKCE (backend #434)
+### OAuth with PKCE (backend #434, live)
 
 1. The user enters the server URL in the app.
-2. The app opens the authorization page in a Custom Tab (system browser). The app never sees the password.
-3. The redirect returns to the app through a verified App Link. A custom scheme is only a fallback, because other apps can claim it. PKCE protects the code in both cases.
-4. The app exchanges the code for a short-lived access token and a rotating refresh token.
-5. The tokens are valid for the REST API and for run streaming. Scope: read conversations, write messages, cancel own runs.
-6. Each device appears as its own entry in the account. The user can revoke it in the web app.
+2. The app opens `https://<server>/app-verbinden` in a Custom Tab (system browser) with `client_id=exocortex-android`, `redirect_uri`, `response_type=code`, `code_challenge` (S256), `state`, `scope=app` and `device_name`. The app never sees the password.
+3. The browser returns to `<applicationId>:/oauth2redirect` with `code` and `state`. The app checks `state` first. PKCE makes a caught code worthless. A verified App Link replaces the custom scheme once a release signing certificate exists (backend docs, "App Link").
+4. The app exchanges the code at `POST /api/app-auth/token` (form body, `grant_type=authorization_code`, `code_verifier`). The code lives 2 minutes and works once.
+5. Answer: access token `exoa_…` (15 minutes) and refresh token `exor_…` (30 days). Every refresh at `POST /api/app-auth/token` (`grant_type=refresh_token`) returns a new refresh token. The app stores the new pair before it uses the new access token, and keeps one refresh in flight at a time.
+6. Scope `app`: read, create and rename conversations, attach files, send messages, cancel runs. A message from the app starts a run that only proposes changes; the user applies them in the browser.
+7. Each sign-in is a device entry in the web app (Settings, Connections, "Angemeldete Apps"). The user can sign it out there.
 
-### Interim: personal API token (debug builds only)
-
-Until #434 is done, a debug build may accept a personal `exo_` API token that the user creates in the web app. Rules:
-
-- Scopes `read` and `write` only. Never `admin`.
-- Only in debug builds. Release builds offer only OAuth.
-- Same storage rules as OAuth tokens ([section 8, T3](#t3-credential-storage)).
+There is no personal-token path. The `exo_` token interim from the draft is dropped.
 
 ### Token lifecycle
 
 | Event | App behavior |
 | --- | --- |
-| `401 unauthenticated`, `401 api_token_expired` | Refresh once. If that fails, show the sign-in screen. |
+| `401 unauthenticated`, `401 api_token_expired` | Refresh once and repeat the request. If the refresh fails with `invalid_grant`, delete the tokens and show the sign-in screen. |
 | `401 api_token_invalid` | Token was revoked. Delete local tokens and local data. Show the sign-in screen. |
 | `403 api_token_insufficient_scope`, `403 forbidden` | Show "not allowed". Do not retry. |
-| User signs out | Call the revoke endpoint from #434, then delete tokens and local data, also when the call fails. |
-| Refresh token used twice | The server treats this as theft and revokes the device (rotation rule from #434). |
+| `403 user_disabled` | Show "account is switched off". |
+| User signs out | Call `POST /api/app-auth/revoke` with the refresh token, then delete tokens and local data, also when the call fails. |
+| Refresh token used twice | The server treats this as theft and revokes the device. A repeat within 30 seconds gets a grace answer (backend #437); the app does not rely on it. |
 
 ### Per-user isolation
 
@@ -90,7 +86,7 @@ All paths are relative to the base URL.
 | Send message | `POST /api/ai/conversations/{conversationId}/messages` | `{ content, attachmentIds? }` | `{ run, command, userMessage }` | `message.post.*.json` |
 | Read run | `GET /api/ai/runs/{runId}` | none | `AiRun` | `run.*.json` |
 | Cancel run | `POST /api/ai/runs/{runId}/cancel` | none | `AiRun` | `run.cancelled.json` |
-| Run events (proposed) | `GET /api/ai/runs/{runId}/events` | `Last-Event-ID` header | SSE stream | `run.events.proposed.sse` |
+| Run events | `GET /api/ai/runs/{runId}/events` | `Last-Event-ID` header | SSE stream | `run.events.proposed.sse` |
 
 Notes on the send step:
 
@@ -126,14 +122,17 @@ Proposed default for slices #2 and #3:
 3. The app stops polling at a terminal status, or when the panel closes.
 4. On `failed` or `timed_out`, the app maps `errorCode` to a message. `errorDetail` is developer-facing and is not shown as the main message.
 
-### Version 2: streaming (after backend #435)
+### Version 2: streaming (backend #435, live)
 
-1. The app opens `GET /api/ai/runs/{runId}/events` with the bearer token.
-2. Events have the same payloads as the existing `ai.run.*` events: `ai.run.phase`, `ai.run.progress`, `ai.run.completed`, `ai.run.failed`.
-3. `ai.run.progress` carries `delta` and `sequence`. Sequences start at 1 and increase by 1.
-4. After a disconnect, the app reconnects with `Last-Event-ID` set to the last sequence.
-5. If a sequence is missing, the app stops appending deltas and reloads `resultText` from the run.
-6. If the stream is silent for 30 seconds, the app falls back to polling.
+1. Right after sending, the app opens `GET /api/ai/runs/{runId}/events` with the bearer token and `Accept: text/event-stream`. Deltas written before the stream connected come first.
+2. Each message has `event:` and one JSON line in `data:` with the envelope `type`, `workspaceId`, `correlationId`, `emittedAt`, `payload`.
+3. Events: `ai.run.progress` (`delta`, `sequence`; the message `id:` is the sequence), `ai.run.phase`, `ai.run.tool_call`, `ai.run.reasoning`, `ai.run.completed` (whole `text`), `ai.run.failed`, `ai.run.gap`, `ai.run.stream_closed`.
+4. After `ai.run.completed` or `ai.run.failed` the server ends the response. The app does not reconnect.
+5. After a dropped connection, the app reconnects with `Last-Event-ID` set to the last `ai.run.progress` id.
+6. `ai.run.gap` (`afterSequence`, `nextSequence`): deltas are missing. The app takes `resultText` from the run and appends the deltas that follow.
+7. `ai.run.stream_closed` with `reason`: `reconnect` (reconnect), `credential_expired` (refresh, then reconnect), `credential_revoked` (delete tokens, sign in), `access_revoked` (stop).
+8. Lines starting with `:` are heartbeats every 25 seconds. If the stream is silent for 60 seconds, the app falls back to polling.
+9. Refusals before the first event: `401`, `404 not_found`, `429 rate_limited` (more than ten open streams per account).
 
 ### Cancellation
 
@@ -272,7 +271,7 @@ Spike #1 shows that the panel opens over the lock screen. Rule: fail closed.
 1. The voice interaction components require the system permission `BIND_VOICE_INTERACTION`.
 2. The recognition service stub is exported like every recognition service. It returns an error and holds no data. It must be reviewed before it does real recognition.
 3. The app has no content provider and no exported component that returns data.
-4. The OAuth redirect uses a verified App Link and PKCE, so another app cannot use a stolen code.
+4. The OAuth redirect uses a custom scheme until a verified App Link exists. Another app can claim the scheme, but the redirect is ignored without the matching `state`, and a caught code is worthless without the PKCE verifier.
 
 ### Residual risks
 
@@ -281,10 +280,14 @@ Spike #1 shows that the panel opens over the lock screen. Rule: fail closed.
 
 ## 10. Backend gaps
 
-| Gap | Backend issue | Blocks |
+Both gaps of the draft are closed:
+
+| Gap | Backend issue | Status |
 | --- | --- | --- |
-| Login for a native app, tokens valid for REST and streaming, per-device revocation | [exocortex#434](https://github.com/HannaPanda/exocortex/issues/434) | Release builds with a real backend |
-| Run event stream for token clients | [exocortex#435](https://github.com/HannaPanda/exocortex/issues/435) | Live streaming. Polling works without it. |
+| Login for a native app, tokens valid for REST and streaming, per-device revocation | [exocortex#434](https://github.com/HannaPanda/exocortex/issues/434) | Live |
+| Run event stream for token clients | [exocortex#435](https://github.com/HannaPanda/exocortex/issues/435) | Live |
+
+Open: a verified App Link for the redirect. It needs the release signing certificate's fingerprint, which exists after the first release.
 
 Possible later additions, not blocking: an idempotency key for sending messages, and a capability endpoint for clients.
 
@@ -299,6 +302,6 @@ Location: [`app/src/test/resources/contract/v1/`](../app/src/test/resources/cont
 | `attachment.upload.response.json` | Uploaded PNG |
 | `message.post.request.json`, `message.post.response.json` | Message and pending run |
 | `run.running.json`, `run.completed.json`, `run.failed.json`, `run.cancelled.json` | Run in each state |
-| `run.events.proposed.sse` | Proposed event stream from #435 |
+| `run.events.proposed.sse` | Event stream as proposed for #435. The live format adds `ai.run.gap` and `ai.run.stream_closed` (section 6). |
 | `error.*.json` | Error bodies for the main error codes |
 | `hostile.run.completed.json` | Hostile answer for T2 tests |
